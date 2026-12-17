@@ -1,0 +1,279 @@
+# 技术指导口令文档
+
+> 项目路径：`D:\000`
+> 环境：Windows + Python 3.12
+> 用途：语音助手项目从零部署到运行的全流程口令
+
+---
+
+## 一、环境准备
+
+### 1. 进入项目目录
+
+```bat
+cd /d D:\000
+```
+
+### 2. 创建虚拟环境
+
+```bat
+py -m venv venv
+```
+
+> 若 `py` 不可用，改用：`python -m venv venv`
+
+### 3. 激活虚拟环境
+
+**CMD：**
+```bat
+venv\Scripts\activate.bat
+```
+
+**PowerShell：**
+```powershell
+venv\Scripts\Activate.ps1
+```
+
+> PowerShell 若报执行策略错误，先运行：
+> ```powershell
+> Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+> ```
+
+激活成功后命令行前出现 `(venv)`：
+
+```
+(venv) D:\000>
+```
+
+### 4. 设置 pip 国内镜像（永久生效）
+
+```bat
+pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+---
+
+## 二、安装依赖
+
+### 1. 创建 `requirements.txt`
+
+在 `D:\000` 下新建 `requirements.txt`，内容如下：
+
+```txt
+# ---------- 基础依赖 ----------
+sounddevice>=0.5.1
+numpy>=2.0
+SpeechRecognition>=3.10
+requests>=2.32
+edge-tts>=6.1
+pygame>=2.6
+pywin32>=306 ; sys_platform == "win32"
+
+# ---------- 本地语音识别（ASR_ENGINE=local）----------
+faster-whisper>=1.2.1
+av<19
+
+# ---------- 麦克风录音（SpeechRecognition 依赖）----------
+pyaudio>=0.2.14
+
+# ---------- 读取 .env ----------
+python-dotenv>=1.0.0
+```
+
+### 2. 安装依赖
+
+```bat
+pip install -r requirements.txt
+```
+
+若镜像未生效，追加 `-i`：
+
+```bat
+pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+### 3. 验证关键依赖
+
+```bat
+pip show faster-whisper
+pip show av
+pip show pyaudio
+```
+
+要求：
+- `faster-whisper` = 1.2.1
+- `av` < 19（**必须**，否则识别报 `metadata_errors`）
+- `pyaudio` = 0.2.14
+
+若 `av` 为 19.x，执行降级：
+
+```bat
+pip install "av<19" -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+---
+
+## 三、配置 `.env`
+
+### 1. 创建文件
+
+在 `D:\000` 下创建名为 `.env` 的文件（不是 `.env.txt`）。命令行最稳：
+
+```bat
+type nul > .env
+notepad .env
+```
+
+### 2. 写入配置
+
+```ini
+LLM_API_KEY=sk-你的完整DeepSeekKey
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_MODEL=deepseek-chat
+LLM_TEMPERATURE=0.7
+LLM_MAX_TOKENS=2048
+MAX_HISTORY=8
+SYSTEM_PROMPT="你是一个友好、简洁的中文语音助手。回答要口语化、自然，尽量控制在两三句话内，不适合用复杂 Markdown 格式。"
+
+ASR_ENGINE=local
+ASR_LANGUAGE=zh-CN
+LOCAL_ASR_MODEL=small
+LOCAL_ASR_DEVICE=cpu
+
+WAKE_WORDS=小助手,你好小智
+EXIT_WORDS=退出,再见,停止,结束对话
+
+ENERGY_THRESHOLD_DB=-25
+AUTO_CALIBRATE=false
+SILENCE_MS=800
+MAX_RECORD_SEC=12
+WAKE_MAX_RECORD_SEC=6
+SESSION_TIMEOUT_SEC=30
+
+TTS_ENGINE=edge
+EDGE_VOICE=zh-CN-XiaoxiaoNeural
+EDGE_RATE=+0%
+EDGE_VOLUME=+0%
+MAX_REPLY_CHARS=400
+
+DEBUG=false
+```
+
+---
+
+## 四、首次下载本地识别模型
+
+在当前 CMD 窗口设置国内镜像：
+
+```bat
+set HF_ENDPOINT=https://hf-mirror.com
+```
+
+> `set` 只对当前窗口有效，重开窗口需重新设置。
+> 模型约 500MB，下载后本地缓存，后续启动不再下载。
+
+---
+
+## 五、运行主程序
+
+```bat
+python main.py
+```
+
+正常启动后显示：
+
+```
+语音助手已启动，正在待机。
+唤醒词：小助手 / 你好小智
+识别引擎：local  |  大模型：deepseek-chat
+```
+
+对着麦克风说 **“小助手”** 或 **“你好小智”** 唤醒。
+
+---
+
+## 六、日常启动方式
+
+### 方式一：手动三步
+
+```bat
+cd /d D:\000
+venv\Scripts\activate.bat
+python main.py
+```
+
+### 方式二：一键启动脚本 `start.bat`
+
+在 `D:\000` 下新建 `start.bat`：
+
+```bat
+@echo off
+cd /d D:\000
+call venv\Scripts\activate.bat
+set HF_ENDPOINT=https://hf-mirror.com
+python main.py
+pause
+```
+
+双击即可启动。
+
+---
+
+## 七、麦克风检测与阈值调整
+
+运行检测脚本：
+
+```bat
+python check_mic.py
+```
+
+根据提示调整 `.env`：
+
+```ini
+AUTO_CALIBRATE=false
+ENERGY_THRESHOLD_DB=-25
+```
+
+一般建议值比 `check_mic.py` 给出的建议值再低 5~10 dB，灵敏度更高。
+
+---
+
+## 八、常见问题速查
+
+| 问题 | 解决方法 |
+|------|----------|
+| `python` 不是内部命令 | 用 `py` 代替，或将 Python 加入 PATH |
+| PowerShell 激活报脚本策略 | `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` |
+| 找不到 PyAudio | `pip install pyaudio==0.2.14 -i 清华源` |
+| 识别报 `metadata_errors` | `pip install "av<19" -i 清华源` |
+| 唤醒不了 | 设 `AUTO_CALIBRATE=false`、`ENERGY_THRESHOLD_DB=-25`，先跑 `check_mic.py` |
+| 首次模型下载慢/卡住 | `set HF_ENDPOINT=https://hf-mirror.com` 后重跑 |
+| `.env` 不生效 | 确认文件名是 `.env` 而非 `.env.txt`，且已装 `python-dotenv` |
+| `pipwin` 报 `KeyError: 3` | Python 3.12 不兼容 `pipwin`，改用 `pip install pyaudio==0.2.14` |
+
+---
+
+## 九、快速复现流程（精简版）
+
+```bat
+cd /d D:\000
+py -m venv venv
+venv\Scripts\activate.bat
+pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+pip install -r requirements.txt
+type nul > .env
+notepad .env
+set HF_ENDPOINT=https://hf-mirror.com
+python main.py
+```
+
+---
+
+## 十、安全提醒
+
+- `.env` 内含 API Key，**不要提交到 Git**，不要把真实 Key 发到聊天/群组。
+- 若 Key 已泄露，立即到 DeepSeek 控制台重置。
+
+---
+
+**文档结束**
